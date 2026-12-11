@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>写真ジグソー</title>
+<meta name="description" content="自分の写真でジグソーパズル。ピース同士をくっつけて完成させよう。12〜120ピース、ランキングつき。">
+<meta property="og:title" content="写真ジグソー">
+<meta property="og:description" content="自分の写真でジグソーパズル。完成タイムをランキングで競おう！">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<style>
+/* VOICE  occasion: a relaxed puzzle on the living-room table
+   IDEA   a blue puzzle mat with no frame: pieces lie loose and are joined to each other, like a real 1000-piece night
+   PICTURE the mat itself fills the screen, covered in scattered pieces with a few clusters already joined
+   COLOUR mat blue #4f8fd6 fixed in both themes; bars white by day, ink-navy at night; sunny yellow for actions
+   TYPE   M PLUS Rounded 1c throughout, heavy weight for the timer and counts
+   LAYOUT one screen: slim top bar (photo, timer, piece count, shuffle), mat, bottom bar (picture, edge pieces) */
+:root{color-scheme:light;--bar:#ffffff;--ink:#1d2433;--soft:#5b6577;--line:#dfe4ec;--mat:#4f8fd6;--mat2:#457fc2;--sun:#ffd23f;--sun-ink:#2a2000}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bar:#141c2b;--ink:#eef2f8;--soft:#9aa7bb;--line:#2a3549}}
+:root[data-theme=dark]{color-scheme:dark;--bar:#141c2b;--ink:#eef2f8;--soft:#9aa7bb;--line:#2a3549}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bar);color:var(--ink);font:15px/1.5 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic UI",sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#stage,#stage *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.bar{display:flex;align-items:center;gap:8px;background:var(--bar);padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+header.bar{padding-top:calc(env(safe-area-inset-top,0px) + 6px);padding-bottom:6px;border-bottom:1px solid var(--line)}
+footer.bar{padding-top:6px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 6px);border-top:1px solid var(--line);justify-content:space-between}
+.btn{font:inherit;font-weight:700;min-height:44px;min-width:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation;white-space:nowrap}
+.btn.main{background:var(--sun);color:var(--sun-ink);border-color:var(--sun)}
+.btn.plain{border-color:transparent}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bar);border-color:var(--ink)}
+.btn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.btn svg{width:22px;height:22px;flex:none}
+.timer{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;margin:0 auto;white-space:nowrap}
+.tool{flex-direction:column;gap:0;font-size:13px;min-height:52px;line-height:1.2}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;background:radial-gradient(130% 100% at 50% 40%,var(--mat) 0%,var(--mat2) 100%)}
+.pc{position:absolute;left:0;top:0;will-change:transform}
+.pc.lift{filter:drop-shadow(0 6px 6px rgba(0,20,60,.45))}
+.pc.pop{animation:pop .3s ease-out}
+@keyframes pop{50%{filter:brightness(1.3)}}
+.note{position:absolute;left:10px;right:10px;bottom:8px;margin:0;font-size:13px;color:#fff;background:rgba(10,25,50,.72);padding:6px 10px;border-radius:10px;z-index:99999;pointer-events:none}
+.layer{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,20,40,.55);z-index:100000;padding:16px}
+.layer[hidden]{display:none}
+.card{background:var(--bar);color:var(--ink);border-radius:18px;padding:20px;display:grid;gap:12px;max-width:360px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.4);text-align:center}
+.card h2{margin:0;font-size:28px;line-height:1.1;font-weight:800}
+.card p{margin:0;font-variant-numeric:tabular-nums}
+.grid4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid4 .btn:first-child{grid-column:1/-1}
+.grid4 .btn{min-height:56px;flex-direction:column;gap:0;line-height:1.2}
+.grid4 small{font-weight:500;color:var(--soft);font-size:13px}
+#preview{max-width:min(92vw,560px);max-height:70vh;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.4);background:#fff}
+.layer .hint{color:#fff;margin:10px 0 0;text-align:center}
+.win h2{color:#e0a400;font-size:40px}
+.pill{position:absolute;top:8px;right:8px;z-index:99998;background:rgba(10,25,50,.6);color:#fff;font-weight:700;font-size:13px;padding:3px 10px;border-radius:999px;pointer-events:none;font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tabs .btn{min-height:38px;padding:0 10px;font-size:14px;flex:1 0 auto}
+.tabs .btn[aria-selected=true]{background:var(--sun);color:var(--sun-ink);border-color:var(--sun)}
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:2px;max-height:46vh;overflow-y:auto;text-align:left}
+.rank li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 8px;border-radius:10px;font-variant-numeric:tabular-nums}
+.rank li:nth-child(-n+3) .no{color:#e0a400;font-weight:800}
+.rank li.me{background:color-mix(in srgb,var(--sun) 30%,transparent)}
+.rank .no{font-weight:700;text-align:right}
+.rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .tm{font-weight:800;white-space:nowrap}
+.rank .mv{color:var(--soft);font-size:13px;white-space:nowrap}
+.mine{font-size:14px;color:var(--soft)}
+.empty{color:var(--soft);padding:16px 0;text-align:center}
+#wRank{font-weight:800;color:#e0a400}
+.joke{position:relative;background:color-mix(in srgb,var(--sun) 22%,transparent);border-radius:14px;padding:12px 14px;font-weight:700;font-size:16px;line-height:1.55;text-align:left;text-wrap:pretty}
+.joke::before{content:"";position:absolute;top:-8px;left:50%;margin-left:-8px;border:8px solid transparent;border-top:0;border-bottom-color:color-mix(in srgb,var(--sun) 22%,transparent)}
+.field{font:inherit;font-size:16px;width:100%;min-height:48px;padding:0 12px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--ink);text-align:center}
+.field:focus{outline:none;border-color:var(--sun)}
+.err{color:#d2453a;font-size:13px;margin:0;min-height:1.2em}
+.me-row{display:flex;justify-content:center;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
+.me-row b{color:var(--ink)}
+.link{font:inherit;font-size:14px;font-weight:700;background:none;border:0;color:#2f74c8;text-decoration:underline;cursor:pointer;min-height:36px}
+@media (prefers-reduced-motion:reduce){.pc.pop{animation:none}}
+</style>
+</head>
+<body>
+<h1 class="vh">写真ジグソー</h1>
+<header class="bar">
+  <label class="btn main" for="file" aria-label="写真を選ぶ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>写真</label>
+  <input type="file" id="file" accept="image/*">
+  <span class="timer" id="time" aria-label="経過時間">00:00</span>
+  <button class="btn" id="countBtn" type="button"><span id="countLabel">48</span>ピース</button>
+  <button class="btn plain" id="shuffle" type="button" aria-label="混ぜ直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c2 0 3-1.5 4-3.5M13 9.5C14 8 15 7 17 7h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
+</header>
+<main id="stage" aria-label="パズルのテーブル">
+  <p class="note" id="note">いまはサンプルの絵です。左上の「写真」から自分の写真に変えられます。</p>
+  <span class="pill" id="left"></span>
+  <div class="layer" id="nameLayer" hidden>
+    <form class="card" id="nameForm" aria-labelledby="nT">
+      <h2 id="nT">写真ジグソー</h2>
+      <label for="nameIn">ランキングに出る名前を入れてね</label>
+      <input class="field" id="nameIn" type="text" maxlength="12" autocomplete="nickname" enterkeyhint="go" placeholder="ニックネーム（12文字まで）">
+      <p class="err" id="nameErr"></p>
+      <button class="btn main" type="submit">はじめる</button>
+    </form>
+  </div>
+  <div class="layer" id="rankLayer" hidden>
+    <div class="card" role="dialog" aria-labelledby="rT">
+      <h2 id="rT">ランキング</h2>
+      <div class="tabs" id="rTabs" role="tablist"></div>
+      <ol class="rank" id="rList"></ol>
+      <p class="mine" id="rMine"></p>
+      <div class="me-row"><span>あなたの名前：<b id="rName"></b></span><button class="link" id="rRename" type="button">変える</button></div>
+      <button class="btn" id="rClose" type="button">閉じる</button>
+    </div>
+  </div>
+  <div class="layer" id="picLayer" hidden><div><canvas id="preview"></canvas><p class="hint">タップで閉じる</p></div></div>
+  <div class="layer" id="countLayer" hidden>
+    <div class="card" role="dialog" aria-labelledby="cT">
+      <h2 id="cT">ピース数</h2>
+      <div class="grid4" id="counts"></div>
+      <button class="btn" id="cClose" type="button">閉じる</button>
+    </div>
+  </div>
+  <div class="layer" id="winLayer" hidden>
+    <div class="card win" role="dialog" aria-labelledby="wT">
+      <h2 id="wT">完成！</h2>
+      <p class="joke" id="wJoke"></p>
+      <p id="wS"></p>
+      <p id="wRank"></p>
+      <button class="btn main" id="wAgain" type="button">もう一度</button>
+      <a class="btn" id="wShare" href="#" target="_blank" rel="noopener" style="text-decoration:none;text-align:center;display:block">Xでシェア</a>
+      <button class="btn" id="wBoard" type="button">ランキングを見る</button>
+      <button class="btn" id="wMore" type="button">ピースを増やして遊ぶ</button>
+      <label class="btn" for="file">別の写真で遊ぶ</label>
+    </div>
+  </div>
+</main>
+<footer class="bar">
+  <button class="btn plain tool" id="picBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>画像</button>
+  <button class="btn plain tool" id="rankBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8"/></svg>ランキング</button>
+  <button class="btn plain tool" id="edgeBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V4h16"/><path d="M20 4v16H4" stroke-dasharray="2 3"/></svg>端のピース</button>
+  <button class="btn plain tool" id="soundBtn" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><span id="soundLbl">音あり</span></button>
+</footer>
+<script>
+{
+const $ = s => document.querySelector(s);
+const stage = $('#stage');
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+const hit = document.createElement('canvas').getContext('2d');
+const COUNTS = [[12, 'はじめて'], [24, 'かんたん'], [48, 'ふつう'], [80, 'むずかしい'], [120, 'じっくり']];
+let img = null, target = 48, cols = 0, rows = 0, L = null, src = null;
+let pieces = [], grid = [], groups = new Set(), hE = [], vE = [];
+let startAt = 0, done = false, drag = null, zTop = 1, edgesOnly = false, moves = 0;
+
+function sampleImage() {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 900;
+  const g = c.getContext('2d');
+  let s = 11; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const sk = g.createLinearGradient(0, 0, 0, 600);
+  sk.addColorStop(0, '#2b4c8c'); sk.addColorStop(.55, '#f08a5d'); sk.addColorStop(1, '#ffd27a');
+  g.fillStyle = sk; g.fillRect(0, 0, 1200, 600);
+  g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(780, 470, 95, 0, 7); g.fill();
+  for (const [col, base, amp] of [['#7a4e7e', 430, 160], ['#55396a', 490, 120], ['#35284f', 540, 90]]) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, 600);
+    for (let x = 0; x <= 1200; x += 60) g.lineTo(x, base - amp * (.4 + .6 * Math.abs(Math.sin(x / 210 + base))) * (.7 + .3 * rnd()));
+    g.lineTo(1200, 600); g.fill();
+  }
+  const sea = g.createLinearGradient(0, 560, 0, 900);
+  sea.addColorStop(0, '#2f6f9a'); sea.addColorStop(1, '#123456');
+  g.fillStyle = sea; g.fillRect(0, 560, 1200, 340);
+  g.fillStyle = 'rgba(255,220,150,.55)';
+  for (let i = 0; i < 26; i++) { const w = 160 - i * 4 + rnd() * 40; g.fillRect(780 - w / 2 + (rnd() - .5) * 30, 575 + i * 12, w, 3); }
+  g.fillStyle = 'rgba(255,255,255,.18)';
+  for (let i = 0; i < 90; i++) g.fillRect(rnd() * 1200, 600 + rnd() * 300, 30 + rnd() * 60, 2);
+  g.fillStyle = '#1b1b2e'; g.beginPath(); g.moveTo(300, 700); g.lineTo(460, 700); g.lineTo(430, 735); g.lineTo(330, 735); g.fill();
+  g.fillRect(376, 560, 6, 140);
+  g.fillStyle = '#fdf6e3'; g.beginPath(); g.moveTo(386, 570); g.lineTo(386, 690); g.lineTo(470, 690); g.fill();
+  return c;
+}
+
+function edgePath(p, x0, y0, x1, y1, sign, t) {
+  if (!sign) { p.lineTo(x1, y1); return; }
+  const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len, nx = uy, ny = -ux;
+  const P = (a, b) => [x0 + ux * len * a + nx * b * t * sign, y0 + uy * len * a + ny * b * t * sign];
+  p.lineTo(...P(.35, 0));
+  p.bezierCurveTo(...P(.42, -.25), ...P(.24, 1), ...P(.5, 1));
+  p.bezierCurveTo(...P(.76, 1), ...P(.58, -.25), ...P(.65, 0));
+  p.lineTo(x1, y1);
+}
+
+function measure() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const aspect = Math.min(16 / 9, Math.max(9 / 16, iw / ih));
+  let bw = W * .9, bh = bw / aspect;
+  if (bh > H * .78) { bh = H * .78; bw = bh * aspect; }
+  const c = Math.max(3, Math.round(Math.sqrt(target * aspect)));
+  const r = Math.max(3, Math.round(target / c));
+  return { W, H, iw, ih, aspect, bw, bh, cols: c, rows: r, pw: bw / c, ph: bh / r };
+}
+
+function makeSrc() {
+  const c = document.createElement('canvas');
+  c.width = Math.round(L.bw * dpr); c.height = Math.round(L.bh * dpr);
+  let sw = L.iw, sh = L.iw / L.aspect;
+  if (sh > L.ih) { sh = L.ih; sw = sh * L.aspect; }
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (L.iw - sw) / 2, (L.ih - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+function makePiece(r, c) {
+  const { pw, ph } = L, t = Math.min(pw, ph) * .24;
+  const top = r ? -hE[r - 1][c] : 0, bottom = r < rows - 1 ? hE[r][c] : 0;
+  const right = c < cols - 1 ? vE[r][c] : 0, left = c ? -vE[r][c - 1] : 0;
+  const path = new Path2D();
+  path.moveTo(t, t);
+  edgePath(path, t, t, t + pw, t, top, t);
+  edgePath(path, t + pw, t, t + pw, t + ph, right, t);
+  edgePath(path, t + pw, t + ph, t, t + ph, bottom, t);
+  edgePath(path, t, t + ph, t, t, left, t);
+  path.closePath();
+  const cw = pw + 2 * t, ch = ph + 2 * t;
+  const el = document.createElement('canvas');
+  el.className = 'pc'; el.width = Math.ceil(cw * dpr); el.height = Math.ceil(ch * dpr);
+  el.style.width = cw + 'px'; el.style.height = ch + 'px';
+  const g = el.getContext('2d'); g.scale(dpr, dpr);
+  g.save(); g.clip(path); g.drawImage(src, t - c * pw, t - r * ph, L.bw, L.bh);
+  g.lineWidth = 2.5; g.strokeStyle = 'rgba(0,0,0,.35)'; g.stroke(path);
+  g.translate(.8, .8); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.45)'; g.stroke(path); g.restore();
+  return { r, c, el, path, t, cw, ch, edge: !top || !bottom || !left || !right, g: null, z: 1 };
+}
+
+function place(p) { p.el.style.transform = `translate(${p.g.x + p.c * L.pw - p.t}px,${p.g.y + p.r * L.ph - p.t}px)`; }
+function bbox(g) {
+  let a = 1e9, b = -1, cc = 1e9, d = -1;
+  for (const p of g.pcs) { a = Math.min(a, p.c); b = Math.max(b, p.c); cc = Math.min(cc, p.r); d = Math.max(d, p.r); }
+  g.c0 = a; g.c1 = b; g.r0 = cc; g.r1 = d;
+}
+function raise(g) { zTop++; for (const p of g.pcs) { p.z = zTop; p.el.style.zIndex = zTop; } }
+
+/* prev: [{cells:[[r,c]...], fx, fy}] keeps joined groups across a resize */
+function build(prev) {
+  L = measure();
+  if (!prev) {
+    cols = L.cols; rows = L.rows;
+    const r = () => Math.random() < .5 ? 1 : -1;
+    hE = Array.from({ length: rows }, () => Array.from({ length: cols }, r));
+    vE = Array.from({ length: rows }, () => Array.from({ length: cols }, r));
+  } else { L.pw = L.bw / cols; L.ph = L.bh / rows; }
+  src = makeSrc();
+  pieces.forEach(p => p.el.remove());
+  pieces = []; groups = new Set(); grid = [];
+  for (let r = 0; r < rows; r++) { grid.push([]); for (let c = 0; c < cols; c++) { const p = makePiece(r, c); pieces.push(p); grid[r].push(p); stage.insertBefore(p.el, $('#note')); } }
+  if (prev) {
+    for (const gp of prev) {
+      const g = { pcs: gp.cells.map(([r, c]) => grid[r][c]) };
+      g.pcs.forEach(p => p.g = g); bbox(g);
+      g.x = gp.fx * L.W - g.c0 * L.pw; g.y = gp.fy * L.H - g.r0 * L.ph;
+      groups.add(g);
+    }
+  } else scatter();
+  pieces.forEach(p => { p.el.style.zIndex = p.z = zTop++; place(p); });
+  applyEdges(); status();
+}
+
+function scatter() {
+  const n = pieces.length, W = L.W, H = L.H;
+  const kc = Math.max(1, Math.round(Math.sqrt(n * W / H))), kr = Math.ceil(n / kc);
+  const slots = [];
+  for (let i = 0; i < kr; i++) for (let j = 0; j < kc; j++) slots.push([j, i]);
+  slots.sort(() => Math.random() - .5);
+  const sw = W / kc, sh = H / kr;
+  pieces.forEach((p, i) => {
+    const [j, k] = slots[i];
+    const px = Math.min(W - L.pw - 2, Math.max(2, j * sw + (sw - L.pw) / 2 + (Math.random() - .5) * sw * .5));
+    const py = Math.min(H - L.ph - 2, Math.max(2, k * sh + (sh - L.ph) / 2 + (Math.random() - .5) * sh * .5));
+    const g = { pcs: [p], x: px - p.c * L.pw, y: py - p.r * L.ph };
+    p.g = g; bbox(g); groups.add(g);
+  });
+}
+
+function snapshot() {
+  return [...groups].map(g => ({ cells: g.pcs.map(p => [p.r, p.c]), fx: (g.x + g.c0 * L.pw) / L.W, fy: (g.y + g.r0 * L.ph) / L.H }));
+}
+
+function tryMerge(g) {
+  const snap = Math.min(L.pw, L.ph) * .3;
+  let joined = false, again = true;
+  while (again) {
+    again = false;
+    outer: for (const p of g.pcs) for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const q = grid[p.r + dr] && grid[p.r + dr][p.c + dc];
+      if (!q || q.g === g || (edgesOnly && q.el.style.visibility === 'hidden')) continue;
+      if (Math.hypot(q.g.x - g.x, q.g.y - g.y) < snap) {
+        const o = q.g;
+        g.x = o.x; g.y = o.y;
+        for (const s of o.pcs) { s.g = g; g.pcs.push(s); }
+        groups.delete(o); again = joined = true;
+        break outer;
+      }
+    }
+  }
+  if (joined) { bbox(g); raise(g); g.pcs.forEach(p => { place(p); p.el.classList.remove('pop'); void p.el.offsetWidth; p.el.classList.add('pop'); }); click(0, 1, 1); if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {} }
+  return joined;
+}
+
+function applyEdges() {
+  for (const g of groups) {
+    const show = !edgesOnly || g.pcs.some(p => p.edge);
+    for (const p of g.pcs) p.el.style.visibility = show ? 'visible' : 'hidden';
+  }
+}
+
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+setInterval(() => { if (startAt && !done) $('#time').textContent = fmt(Date.now() - startAt); }, 500);
+function status() {
+  $('#countLabel').textContent = pieces.length;
+  $('#left').textContent = 'のこり ' + groups.size + ' かたまり';
+}
+
+function newGame(noAnim) {
+  done = false; startAt = 0; moves = 0; $('#time').textContent = '00:00';
+  $('#winLayer').hidden = true;
+  build(null);
+  if (noAnim !== true) animateScatter();
+}
+
+/* 完成した絵を一瞬見せてから、ピースが飛び散る演出 */
+let animating = false, animTimers = [];
+function animateScatter() {
+  animTimers.forEach(clearTimeout); animTimers = [];
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { scatterSound(); return; }
+  animating = true;
+  const ox = (L.W - L.bw) / 2, oy = (L.H - L.bh) / 2;
+  for (const p of pieces) {
+    p.el.style.transition = 'none';
+    p.el.style.transform = `translate(${ox + p.c * L.pw - p.t}px,${oy + p.r * L.ph - p.t}px)`;
+  }
+  void stage.offsetWidth;
+  animTimers.push(setTimeout(() => {
+    scatterSound();
+    for (const p of pieces) {
+      const d = (Math.random() * .18).toFixed(3);
+      p.el.style.transition = `transform .75s cubic-bezier(.15,.85,.25,1.05) ${d}s`;
+      place(p);
+    }
+  }, 650));
+  animTimers.push(setTimeout(() => { pieces.forEach(p => p.el.style.transition = ''); animating = false; }, 650 + 1000));
+}
+
+/* ===== 音（その場で合成。ファイルは使わない） ===== */
+let actx = null, soundOn = true;
+try { soundOn = localStorage.getItem('jig-sound') !== 'off'; } catch (e) {}
+function audio() {
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; try { actx = new AC(); } catch (e) { return null; } }
+  if (actx.state === 'suspended') actx.resume().catch(() => {});
+  return actx;
+}
+document.addEventListener('pointerdown', audio, { passive: true });
+function noiseSrc(a, dur) {
+  const b = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = a.createBufferSource(); s.buffer = b; return s;
+}
+// カチッ：短いノイズ＋高めの音を一瞬だけ
+function click(at, vol, pitch) {
+  const a = actx; if (!a || !soundOn || a.state !== 'running') return;
+  const t = a.currentTime + (at || 0), v = vol || 1, k = pitch || 1;
+  const n = noiseSrc(a, .035), f = a.createBiquadFilter(), g = a.createGain();
+  f.type = 'bandpass'; f.frequency.value = 3000 * k; f.Q.value = 3;
+  g.gain.setValueAtTime(.7 * v, t); g.gain.exponentialRampToValueAtTime(.001, t + .035);
+  n.connect(f); f.connect(g); g.connect(a.destination); n.start(t); n.stop(t + .04);
+  const o = a.createOscillator(), g2 = a.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(1600 * k, t); o.frequency.exponentialRampToValueAtTime(650 * k, t + .045);
+  g2.gain.setValueAtTime(.28 * v, t); g2.gain.exponentialRampToValueAtTime(.001, t + .06);
+  o.connect(g2); g2.connect(a.destination); o.start(t); o.stop(t + .07);
+}
+// バラバラ：ザーッという音の上にピースが落ちるカチャカチャ
+function scatterSound() {
+  const a = actx; if (!a || !soundOn || a.state !== 'running') return;
+  const t = a.currentTime, n = noiseSrc(a, .8), f = a.createBiquadFilter(), g = a.createGain();
+  f.type = 'lowpass'; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(600, t + .75);
+  g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.18, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + .8);
+  n.connect(f); f.connect(g); g.connect(a.destination); n.start(t); n.stop(t + .82);
+  for (let i = 0; i < 22; i++) click(.03 + Math.random() * .7, .25 + Math.random() * .3, .7 + Math.random() * .7);
+}
+function chime() {
+  const a = actx; if (!a || !soundOn || a.state !== 'running') return;
+  [523, 659, 784, 1047].forEach((hz, i) => {
+    const t = a.currentTime + i * .12, o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.25, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .6);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + .65);
+  });
+}
+function soundUI() {
+  $('#soundBtn').setAttribute('aria-pressed', soundOn);
+  $('#soundLbl').textContent = soundOn ? '音あり' : '音なし';
+  $('#wave').style.display = soundOn ? '' : 'none';
+}
+
+/* ===== ランキング（ピース数ごと、1人1件の自己ベスト） ===== */
+const API = '/api/jigsaw';
+let rankKey = null;
+function localBest() { try { return JSON.parse(localStorage.getItem('jig-best') || '{}'); } catch (e) { return {}; } }
+function saveLocal(b) { try { localStorage.setItem('jig-best', JSON.stringify(b)); } catch (e) {} }
+// この端末のプレイヤーID（ランダム。名前とは別に、自分の記録を見分けるために使う）
+let uid = '';
+try { uid = localStorage.getItem('jig-uid') || ''; } catch (e) {}
+if (!/^[A-Za-z0-9-]{16,64}$/.test(uid)) {
+  uid = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''));
+  try { localStorage.setItem('jig-uid', uid); } catch (e) {}
+}
+async function api(body) {
+  const res = body
+    ? await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    : null;
+  if (res && !res.ok) throw new Error('post ' + res.status);
+  return res ? res.json() : null;
+}
+async function fetchBoard(key) {
+  const res = await fetch(API + '?count=' + encodeURIComponent(key) + '&id=' + encodeURIComponent(uid), { cache: 'no-store' });
+  if (!res.ok) throw new Error('get ' + res.status);
+  return res.json();
+}
+async function record(key, ms, mv) {
+  const lb = localBest(), prev = lb[key], isBest = !prev || ms < prev.ms;
+  if (isBest) { lb[key] = { ms, moves: mv, at: Date.now() }; saveLocal(lb); }
+  let line = isBest ? '自己ベスト更新！' : '自己ベストは ' + fmt(prev.ms);
+  try {
+    await api({ id: uid, name: myName || 'ななし', count: key, ms: Math.round(ms), moves: mv });
+    const b = await fetchBoard(key);
+    if (b.myRank) line += '　ランキング ' + b.myRank + '位 / ' + b.total + '人';
+  } catch (e) { line += '（ランキングに送れませんでした）'; }
+  return line;
+}
+let rankReq = 0;
+async function renderRank() {
+  const key = rankKey || String(target), req = ++rankReq;
+  $('#rTabs').innerHTML = COUNTS.map(([n]) => `<button class="btn" type="button" role="tab" data-k="${n}" aria-selected="${String(n) === key}">${n}</button>`).join('');
+  const list = $('#rList'); list.textContent = '';
+  const mineLocal = localBest()[key];
+  $('#rMine').textContent = mineLocal ? 'あなたの自己ベスト（' + key + 'ピース）：' + fmt(mineLocal.ms) + '・' + mineLocal.moves + '手' : 'まだ' + key + 'ピースの記録がありません';
+  const msg = t => { const li = document.createElement('li'); li.className = 'empty'; li.textContent = t; list.textContent = ''; list.append(li); };
+  msg('読み込み中…');
+  let b;
+  try { b = await fetchBoard(key); } catch (e) { if (req === rankReq) msg('ランキングを読み込めませんでした。通信できるところでもう一度開いてください。'); return; }
+  if (req !== rankReq) return;
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  if (!rows.length) { msg('まだ記録がありません。最初の1位をねらおう！'); return; }
+  list.textContent = '';
+  rows.forEach((r, i) => {
+    const li = document.createElement('li'); if (r.me) li.className = 'me';
+    const cells = [['no', (i + 1) + '位'], ['nm', String(r.name || 'ななし')], ['tm', fmt(Number(r.ms) || 0)], ['mv', (Number(r.moves) || 0) + '手']];
+    for (const [c, t] of cells) { const s = document.createElement('span'); s.className = c; s.textContent = t; li.append(s); }
+    list.append(li);
+  });
+  if (b.myRank > rows.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'あなたは ' + b.myRank + '位 / ' + b.total + '人'; list.append(li); }
+}
+function openRank(key) { rankKey = key || String(target); $('#rName').textContent = myName || '未設定'; $('#rankLayer').hidden = false; renderRank(); }
+
+/* ===== 名前（最初に聞く。この端末に保存して次回からは聞かない） ===== */
+let myName = '';
+try { myName = (localStorage.getItem('jig-name') || '').slice(0, 12); } catch (e) {}
+let nameBack = null;
+function askName(back) {
+  nameBack = back || null;
+  $('#nameIn').value = myName; $('#nameErr').textContent = '';
+  $('#nameLayer').hidden = false;
+  setTimeout(() => { try { $('#nameIn').focus(); } catch (e) {} }, 50);
+}
+$('#nameForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = $('#nameIn').value.replace(/\s+/g, ' ').trim().slice(0, 12);
+  if (!v) { $('#nameErr').textContent = '名前を1文字以上入れてください'; return; }
+  myName = v;
+  try { localStorage.setItem('jig-name', v); } catch (err) {}
+  $('#nameLayer').hidden = true;
+  if (nameBack) {
+    const f = nameBack; nameBack = null;
+    const a = audio();
+    if (a && a.state !== 'running') a.resume().then(f, f); else f();
+  }
+  try { await api({ id: uid, name: v, nameOnly: true }); } catch (err) {}
+});
+$('#rRename').addEventListener('click', () => { $('#rankLayer').hidden = true; askName(() => openRank(rankKey)); });
+
+function point(e) { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
+stage.addEventListener('pointerdown', e => {
+  if (done || drag || animating || e.target.closest('.layer')) return;
+  const [px, py] = point(e);
+  let best = null;
+  for (const p of pieces) {
+    if (p.el.style.visibility === 'hidden' || (best && p.z <= best.z)) continue;
+    const ox = p.g.x + p.c * L.pw - p.t, oy = p.g.y + p.r * L.ph - p.t;
+    if (px < ox || py < oy || px > ox + p.cw || py > oy + p.ch) continue;
+    if (hit.isPointInPath(p.path, px - ox, py - oy)) best = p;
+  }
+  if (!best) return;
+  e.preventDefault();
+  stage.setPointerCapture(e.pointerId);
+  const g = best.g;
+  drag = { g, dx: px - g.x, dy: py - g.y, id: e.pointerId };
+  raise(g); g.pcs.forEach(p => p.el.classList.add('lift'));
+  if (!startAt) startAt = Date.now();
+  $('#note').hidden = true;
+});
+stage.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const [px, py] = point(e), g = drag.g;
+  let x = px - drag.dx, y = py - drag.dy;
+  const m = Math.min(L.pw, L.ph) * .6;
+  x = Math.min(L.W - m - g.c0 * L.pw, Math.max(m - (g.c1 + 1) * L.pw, x));
+  y = Math.min(L.H - m - g.r0 * L.ph, Math.max(m - (g.r1 + 1) * L.ph, y));
+  g.x = x; g.y = y;
+  g.pcs.forEach(place);
+});
+function drop(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const g = drag.g; drag = null; moves++;
+  g.pcs.forEach(p => p.el.classList.remove('lift'));
+  tryMerge(g); status();
+  if (groups.size === 1) win();
+}
+stage.addEventListener('pointerup', drop);
+// iPhoneの長押しで出る拡大鏡・メニューを止める（ボタンなどのタップはそのまま）
+stage.addEventListener('touchstart', e => { if (!e.target.closest('.layer')) e.preventDefault(); }, { passive: false });
+stage.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input')) e.preventDefault(); });
+stage.addEventListener('pointercancel', drop);
+
+/* 完成したときのひとこと（アメリカンジョーク風） */
+const JOKES = [
+  '君はパズルの天才だ！俺とパズルの大会にでも出ないか？',
+  'ワオ！そのスピード、ピースの方がビビって勝手にくっついたんじゃないか？',
+  'ちょっと待ってくれ、今の録画してた？ NASAに送らないと。',
+  '最高だ！君の指はきっと磁石でできてるんだな。',
+  'ブラボー！ママに電話しなきゃ。「今日、パズルの神に会った」ってね。',
+  'ヘイ、君がいれば俺の部屋の片付けも5分で終わりそうだ。',
+  '完璧だ！ピースたちが「やっと家に帰れた」って泣いて喜んでるぜ。',
+  'おいおい、ズルしてないよな？…冗談さ、君は本物だ！',
+  'この腕前なら、ホワイトハウスから招待状が届いても驚かないね。',
+  'グレイト！今夜のピザは君のおごりってことでいいかな？ 理由？ 特にない。',
+  'すごいな！俺なんて角のピースを探すだけで週末が終わるってのに。',
+  'ハリウッドが君の映画を作るなら、タイトルは「ラスト・ピース」で決まりだ。',
+  '信じられない！君の脳みそ、ちょっとだけ貸してくれないか？ 明日返すから。',
+  '見事だ！今ので俺の中の「パズル殿堂」入りが決定したよ。',
+  'こんなに速いなら、次は1000ピースを持ってこないとな。冗談だよ…たぶん。',
+  'ブラボー！拍手が鳴り止まない。…まあ、叩いてるのは俺一人なんだけど。',
+  'やったな！この絵、額に入れて飾りたいくらいだ。俺の冷蔵庫にでも。',
+  'ヘイ相棒、その集中力があれば、片方だけ消えた靴下もきっと見つかるぜ。',
+  '完成おめでとう！ピースたちから君宛てにサンキューカードが届いてるよ。',
+  'オーマイガー！最後の1ピースをはめた瞬間、映画のエンディング曲が聞こえた気がしたよ。',
+  '君はパズル界のマイケル・ジョーダンだ！…いや、ジョーダン（冗談）じゃなくて本気でね。'
+];
+function pickJoke() {
+  let last = -1;
+  try { last = +(localStorage.getItem('jig-joke') ?? -1); } catch (e) {}
+  let i = Math.floor(Math.random() * JOKES.length);
+  if (i === last) i = (i + 1 + Math.floor(Math.random() * (JOKES.length - 1))) % JOKES.length;
+  try { localStorage.setItem('jig-joke', String(i)); } catch (e) {}
+  return JOKES[i];
+}
+
+function win() {
+  done = true;
+  const ms = startAt ? Date.now() - startAt : 0, took = fmt(ms);
+  $('#wS').textContent = pieces.length + 'ピースを ' + took + '（' + moves + '手）で完成させました';
+  chime();
+  $('#wJoke').textContent = pickJoke();
+  $('#wRank').textContent = '';
+  const shareText = '自分の写真でジグソーパズル🧩 ' + pieces.length + 'ピースを ' + took + ' で完成！ きみは何秒でできる？';
+  $('#wShare').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(shareText) + '&url=' + encodeURIComponent(location.origin + '/');
+  if (ms > 0) record(String(target), ms, moves).then(t => { $('#wRank').textContent = t; });
+  const g = [...groups][0];
+  g.x = (L.W - L.bw) / 2; g.y = (L.H - L.bh) / 2;
+  g.pcs.forEach(p => { p.el.style.transition = 'transform .5s ease'; place(p); });
+  setTimeout(() => { g.pcs.forEach(p => p.el.style.transition = ''); $('#winLayer').hidden = false; $('#wAgain').focus(); }, 1200);
+}
+
+$('#counts').innerHTML = COUNTS.map(([n, name]) => `<button class="btn" type="button" data-n="${n}">${n}ピース<small>${name}</small></button>`).join('');
+$('#counts').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; target = +b.dataset.n; $('#countLayer').hidden = true; newGame(); });
+$('#countBtn').addEventListener('click', () => { $('#countLayer').hidden = false; });
+$('#cClose').addEventListener('click', () => { $('#countLayer').hidden = true; });
+$('#shuffle').addEventListener('click', () => newGame());
+$('#wAgain').addEventListener('click', () => newGame());
+$('#wMore').addEventListener('click', () => { const i = COUNTS.findIndex(c => c[0] === target); target = COUNTS[Math.min(COUNTS.length - 1, i + 1)][0]; newGame(); });
+$('#picBtn').addEventListener('click', () => {
+  const pv = $('#preview'); pv.width = src.width; pv.height = src.height;
+  pv.getContext('2d').drawImage(src, 0, 0); $('#picLayer').hidden = false;
+});
+$('#picLayer').addEventListener('click', () => { $('#picLayer').hidden = true; });
+$('#rankBtn').addEventListener('click', () => openRank());
+$('#wBoard').addEventListener('click', () => { $('#winLayer').hidden = true; openRank(String(target)); });
+$('#rClose').addEventListener('click', () => { $('#rankLayer').hidden = true; if (done) $('#winLayer').hidden = false; });
+$('#rTabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; rankKey = b.dataset.k; renderRank(); });
+$('#soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn; try { localStorage.setItem('jig-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  soundUI(); if (soundOn) { audio(); setTimeout(() => click(0, 1, 1), 30); }
+});
+soundUI();
+$('#edgeBtn').addEventListener('click', e => {
+  edgesOnly = !edgesOnly; e.currentTarget.setAttribute('aria-pressed', edgesOnly); applyEdges();
+});
+$('#file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); img = c; $('#note').hidden = true; newGame();
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); const n = $('#note'); n.hidden = false; n.textContent = 'この画像は読み込めませんでした。JPEGかPNGの写真を選んでください。'; };
+  im.src = url; e.target.value = '';
+});
+
+let rt = 0, lastW = 0, lastH = 0;
+const ro = new ResizeObserver(() => {
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    if (!img || drag || done || animating || (W === lastW && H === lastH)) return;
+    lastW = W; lastH = H; build(snapshot());
+  }, 150);
+});
+img = sampleImage();
+newGame(true);
+lastW = stage.clientWidth; lastH = stage.clientHeight;
+// サンプルは、いくつかのかたまりがくっついた「途中」の状態で見せる
+for (const [r0, c0, w, h] of [[0, 0, 3, 2], [rows - 2, cols - 3, 3, 2]]) {
+  const base = grid[r0][c0].g;
+  for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) {
+    const q = grid[r] && grid[r][c]; if (!q || q.g === base) continue;
+    const o = q.g; for (const s of o.pcs) { s.g = base; base.pcs.push(s); } groups.delete(o);
+  }
+  bbox(base);
+  base.x = Math.min(Math.max(8 - base.c0 * L.pw, base.x), L.W - (base.c1 + 1) * L.pw - 8);
+  base.y = Math.min(Math.max(8 - base.r0 * L.ph, base.y), L.H - (base.r1 + 1) * L.ph - 8);
+  raise(base); base.pcs.forEach(place);
+}
+status();
+ro.observe(stage);
+if (!myName) askName(newGame);
+}
+</script>
+</body>
+</html>
